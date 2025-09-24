@@ -1,0 +1,26 @@
+---
+title: "IRT Analysis"
+author: "firdaus"
+date: "2025-09-24"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Install Packages
+
+```{r}
+install.packages(c("psych", "ltm", "irtoys", "mirt", "latticeExtra"))
+```
+
+# Load required libraries
+
+```{r}
+library("psych")
+library("ltm")
+library("irtoys")
+library("mirt")
+library("latticeExtra")
+```
