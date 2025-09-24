@@ -2,7 +2,9 @@
 title: "IRT Analysis"
 author: "firdaus"
 date: "2025-09-24"
-output: html_document
+output:
+  html_document: default
+  word_document: default
 ---
 
 ```{r setup, include=FALSE}
@@ -27,6 +29,7 @@ library("mirt")
 library("latticeExtra")
 library(readxl)
 library(dplyr)
+library(tidyverse)
 ```
 
 ## Load data
@@ -167,7 +170,7 @@ person.fit(irt.data3)
 
 ```{r}
 # Unidimensional test
-unidimTest(irt.data3)  # This takes a long time to run
+#####unidimTest(irt.data3)  # This takes a long time to run
 ```
 
 ## Repeat analysis with `mirt`
@@ -225,4 +228,149 @@ marginal_rxx(mirt.data3)
 ```{r}
 theta_se = fscores(mirt.data3, full.scores.SE = T)
 empirical_rxx(theta_se)  
+```
+
+# Remove Items
+
+## 1) Drop flagged items
+
+```{r}
+drop_items <- c("K5","K7","K10","K19","K20","K21","K22","K23","K24","K25","K35")
+data_reduced <- data3 %>% dplyr::select(-all_of(drop_items))
+
+cat("Remaining items (", ncol(data_reduced), "): ", paste(names(data_reduced), collapse = ", "), "\n", sep = "")
+```
+
+## 2) Basic cleaning (optional but recommended)
+
+```{r}
+#Drop respondents with >20% missing
+
+# Drop items with >20% missing
+
+row_na_prop <- apply(data_reduced, 1, function(x) mean(is.na(x))) 
+col_na_prop <- apply(data_reduced, 2, function(x) mean(is.na(x)))
+
+data_use <- data_reduced[row_na_prop <= 0.20, , drop = FALSE] 
+data_use <- data_use[, col_na_prop <= 0.20, drop = FALSE]
+
+cat("After cleaning -> N persons:", nrow(data_use), "| J items:", ncol(data_use), "\n")
+```
+
+## (Optional) Drop items that are too easy/hard: p \< .05 or \> .95
+
+```{r}
+pvals <- colMeans(data_use, na.rm = TRUE) # proportion correct keep <- (pvals >= 0.05) & (pvals <= 0.95) if(any(!keep)) { cat("Dropping items for extreme p-values:", paste(names(data_use)[!keep], collapse = ", "), "\n") data_use <- data_use[, keep, drop = FALSE] }
+```
+
+## 3) Fit 1-factor 2PL with mirt
+
+```{r}
+mod1 <- mirt(data = data_use, 1, itemtype = "2PL", SE = TRUE, verbose = FALSE)
+```
+
+## Item parameters (a,b)
+
+```{r}
+coef_1 <- coef(mod1, IRTpars = TRUE, simplify = TRUE)$items 
+print(coef_1)
+```
+
+## Save parameters
+
+```{r}
+write.csv(coef_1, "irt2pl_item_parameters_after_drop.csv")
+```
+
+## Global fit
+
+```{r}
+cat("\n--- Global fit (M2) ---\n") 
+print(M2(mod1))
+```
+
+## Item fit
+
+```{r}
+cat("\n--- Item fit (S_X2) ---\n") 
+print(itemfit(mod1))
+```
+
+## Test information (area in -3..+3)
+
+```{r}
+cat("\n--- Test information (-3 to +3) ---\n") 
+print(areainfo(mod1, c(-3,3)))
+```
+
+## Plots (uncomment to view in an interactive session)
+
+```{r}
+plot(mod1, type = "trace") # ICCs (all)
+
+plot(mod1, type = "infotrace") # IICs (all)
+
+plot(mod1, type = "info") # Test information
+
+plot(mod1, type = "SE") # Test SE
+```
+
+## 4) (Optional) Try a 2-factor model to check dimensionality improvement
+
+```{r}
+mod2 <- mirt(data_use, 2, itemtype = "2PL", SE = TRUE)
+```
+
+```{r}
+cat("\n--- 2-factor model fit (M2) ---\n")
+
+print(M2(mod2))
+```
+
+## Compare AIC/BIC
+
+```{r}
+AIC(mod1); BIC(mod1); AIC(mod2); BIC(mod2)
+```
+
+## 6) (Optional) Cross-check with ltm
+
+```{r}
+#ltm expects complete cases (or handles missing via EM)
+irt_ltm <- ltm(data_use ~ z1, IRT.param = TRUE)
+```
+
+```{r}
+cat("\n--- ltm coefficients (Difficulty & Discrimination) ---\n")
+print(coef(irt_ltm))
+```
+
+```{r}
+cat("\n--- ltm margins fit ---\n")
+
+print(margins(irt_ltm))
+```
+
+```{r}
+cat("\n--- ltm total info (-3..3) ---\n")
+
+print(information(irt_ltm, c(-3,3)))
+```
+
+```{r}
+# Plots:
+
+plot(irt_ltm, type = "ICC", legend = TRUE)
+
+
+```
+
+```{r}
+plot(irt_ltm, type = "IIC", legend = TRUE)
+
+
+```
+
+```{r}
+plot(irt_ltm, items = 0, type = "IIC") # test info curve
 ```
