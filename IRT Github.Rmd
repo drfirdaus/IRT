@@ -9,13 +9,15 @@ output: html_document
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-# Install Packages
+# Preparing Environment
+
+## Install Packages
 
 ```{r}
-install.packages(c("psych", "ltm", "irtoys", "mirt", "latticeExtra"))
+## If not installed yet install.packages(c("psych", "ltm", "irtoys", "mirt", "latticeExtra"))
 ```
 
-# Load required libraries
+## Load required libraries
 
 ```{r}
 library("psych")
@@ -23,4 +25,204 @@ library("ltm")
 library("irtoys")
 library("mirt")
 library("latticeExtra")
+library(readxl)
+library(dplyr)
+```
+
+## Load data
+
+```{r}
+
+data1=read_xlsx("EFA_dummy_nosocio_knowledge.xlsx") ##read data from Excel 
+
+
+names(data1) # List down variables in the data set
+```
+
+```{r}
+str(data1)
+```
+
+```{r}
+dim(data1)  # Data set consists of 37 variables and 177 parents
+```
+
+## Recode data
+
+```{r}
+# Define reverse-coded items
+reverse_items <- c("K2", "K3", "K4", "K5", "K8", "K10", "K35")
+
+# Recode
+data2 <- data1 %>%
+  mutate(across(
+    -all_of(reverse_items), 
+    ~ case_when(
+      tolower(.) == "ya" ~ 1,
+      tolower(.) == "tidak" ~ 0,
+      tolower(.) == "tidak pasti" ~ 2,
+      TRUE ~ NA_real_
+    )
+  )) %>%
+  mutate(across(
+    all_of(reverse_items),
+     ~ case_when(
+      tolower(.) == "ya" ~ 0,
+      tolower(.) == "tidak" ~ 1,
+      tolower(.) == "tidak pasti" ~ 2,
+      TRUE ~ NA_real_
+    )
+  ))
+```
+
+```{r}
+#Recode 1 = 1 (correct answer), 2 and 0 = 0 (incorrect answer)
+
+data3 <- data2 %>%
+  mutate(across(
+    everything(),
+    ~ case_when(
+      . == 1 ~ 1,
+      . %in% c(0, 2) ~ 0,
+      TRUE ~ NA_real_
+    )
+  ))
+```
+
+# Descriptive Statistics
+
+```{r}
+#Percentages of correct answers (1) by questions
+response.frequencies(data3) 
+```
+
+# IRT analysis, 2-PL model
+
+## Analysis by ltm package
+
+```{r}
+# Basic statistics using ltm, focus on percentages of correct answers (1) by questions
+descript(data3)
+```
+
+```{r}
+# Perform the analysis with ltm(), and save the results in "irt.data3"
+irt.data3 = ltm(data3 ~ z1, IRT.param = TRUE)
+coef(irt.data3)  # Obtain difficulty and discrimination parameter estimates
+```
+
+```{r}
+summary(irt.data3)  # Obtain LL, SE & z.vals
+```
+
+```{r}
+plot(irt.data3, type = "ICC", legend = TRUE)  # Item Characteristic Curves
+```
+
+```{r}
+plot(irt.data3, type = "ICC", legend = TRUE, items=3) # K3
+```
+
+```{r}
+plot(irt.data3, type = "IIC", legend = TRUE)  # Item Information Curves
+```
+
+```{r}
+# or Item Information Function
+plot(irt.data3, type = "IIC", legend = TRUE, items=3) # K3
+```
+
+```{r}
+plot(irt.data3, items = 0, type = "IIC")  # Test Information Function
+```
+
+```{r}
+information(irt.data3, c(-3,3))  # Test information between -3 to +3 ability range
+```
+
+```{r}
+# "irtoys" package
+plot(trf(est(data3, model = "2PL", engine = "ltm")))  #Test Characteristic Curve
+```
+
+```{r}
+# or Test Response Function
+# Item fit
+item.fit(irt.data3)  # df = 10-2 = 8
+```
+
+```{r}
+# Fit for margins
+margins(irt.data3)
+```
+
+```{r}
+table(data3[[5]], data3[[6]])
+```
+
+```{r}
+# Personfit
+person.fit(irt.data3)
+```
+
+```{r}
+# Unidimensional test
+unidimTest(irt.data3)  # This takes a long time to run
+```
+
+## Repeat analysis with `mirt`
+
+```{r}
+# "mirt" package
+# simple way to fit the model
+mirt.data3 = mirt(data3, 1, itemtype = "2PL")
+```
+
+```{r}
+coef(mirt.data3, IRTpars = T, simplify = T)
+```
+
+```{r}
+# test info
+areainfo(mirt.data3, c(-3,3))
+```
+
+```{r}
+# plots
+plot(mirt.data3, type = "trace")
+```
+
+```{r}
+plot(mirt.data3, type = "infotrace")
+```
+
+```{r}
+plot(mirt.data3, type = "infoSE")
+```
+
+```{r}
+plot(mirt.data3)
+```
+
+```{r}
+# model fit
+M2(mirt.data3)  # M2 nsig.
+```
+
+```{r}
+itemfit(mirt.data3)
+```
+
+```{r}
+personfit(mirt.data3)
+```
+
+```{r}
+# reliabilities: marginal & empirical
+marginal_rxx(mirt.data3)  
+```
+
+```{r}
+theta_se = fscores(mirt.data3, full.scores.SE = T)
+empirical_rxx(theta_se)  
 ```
